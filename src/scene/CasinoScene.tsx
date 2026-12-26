@@ -1,7 +1,7 @@
 import { Html } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useMemo } from 'react';
 import * as THREE from 'three';
 import { createInitialPlayers, getBalancedTableSlots } from '../poker/engine';
 import { PlayerState } from '../poker/types';
@@ -18,8 +18,9 @@ import { PokerTableAndProps } from './PokerTableAndProps';
 import { AssetStreamingBadge, SceneAssetBoundary } from './SceneAssetBoundary';
 import { SEAT_TRANSFORMS } from './tableLayout';
 
-// Camera-FOV priority order: front-center seats directly in default camera view (4, 5, 3, 6) stream first!
-const SLOT_CAMERA_PRIORITY: Record<number, number> = {
+// Camera-FOV priority order passed directly to the 256KB chunk scheduler:
+// Dealer & Armchairs = priority 0; front-center seats (4, 5) = 1, 2; upper-front (3, 6) = 3, 4; wing seats = 5..8!
+const SLOT_STREAM_PRIORITY: Record<number, number> = {
   4: 1,
   5: 2,
   3: 3,
@@ -30,16 +31,9 @@ const SLOT_CAMERA_PRIORITY: Record<number, number> = {
   8: 8,
 };
 
-function SuspenseResolveSignal({ id, onResolved }: { id: string; onResolved: (id: string) => void }) {
-  useEffect(() => {
-    onResolved(id);
-  }, [id, onResolved]);
-  return null;
-}
-
 /**
  * Clean luxury floating seat nameplate displayed above the leather armchair during the few seconds
- * before that seat's photogrammetry 3D `.glb` finishes streaming in.
+ * while that seat's 256KB gzip chunks stream in.
  */
 function SeatNameplatePlaceholder({ player }: { player: PlayerState }) {
   const seat = SEAT_TRANSFORMS[player.totalSeatSlot];
@@ -74,149 +68,6 @@ function SeatNameplatePlaceholder({ player }: { player: PlayerState }) {
         </div>
       </Html>
     </group>
-  );
-}
-
-/**
- * Native-R3F sequential bandwidth scheduler:
- * - Waits for `dealer.glb` (0.88MB) + `vip_armchair.glb` (0.49MB) to finish first (or 8s safety fallback),
- *   then streams seated photogrammetry VIP models **1-by-1 in strict camera-FOV priority order** (`slot 4` -> `slot 5` -> `slot 3` -> `slot 6`...),
- *   giving each character 100% of available HTTP/2 bandwidth so front-row humans appear in seconds even on slow networks!
- */
-function SequentialSceneCharacters({
-  activeSlots,
-  aiSeats,
-  actingSeat,
-  dealerSeat,
-  actingSlot,
-  streetKey,
-  winnerIds,
-}: {
-  activeSlots: number[];
-  aiSeats: PlayerState[];
-  actingSeat: number | null;
-  dealerSeat: number | null;
-  actingSlot: number | null;
-  streetKey: string;
-  winnerIds: Set<string>;
-}) {
-  const [doneSet, setDoneSet] = useState<Record<string, boolean>>({});
-  const [safetyUnlocked, setSafetyUnlocked] = useState(0);
-
-  const markDone = useCallback((key: string) => {
-    setDoneSet((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
-  }, []);
-
-  // Generous 22s per-wave safety timer so even if one request stalls indefinitely, subsequent seats never block forever
-  useEffect(() => {
-    if (safetyUnlocked >= 10) return;
-    const timer = window.setInterval(() => {
-      setSafetyUnlocked((n) => (n >= 10 ? 10 : n + 1));
-    }, 22000);
-    return () => window.clearInterval(timer);
-  }, [safetyUnlocked]);
-
-  const coreReady = Boolean((doneSet.__dealer && doneSet.__chair) || safetyUnlocked >= 1);
-
-  const allowedIds = useMemo(() => {
-    const allowed = new Set<string>();
-    if (!coreReady) return allowed;
-
-    const sorted = [...aiSeats].sort(
-      (a, b) =>
-        (SLOT_CAMERA_PRIORITY[a.totalSeatSlot] ?? 99) -
-        (SLOT_CAMERA_PRIORITY[b.totalSeatSlot] ?? 99)
-    );
-
-    // Allow all already-loaded seats PLUS 1 active downloading seat (plus any safety-unlocked wave)
-    const maxInFlight = 1 + Math.max(0, safetyUnlocked - 1);
-    let inFlight = 0;
-    for (const ai of sorted) {
-      const pid = ai.persona?.id ?? ai.id;
-      if (doneSet[pid]) {
-        allowed.add(ai.id);
-      } else if (inFlight < maxInFlight) {
-        allowed.add(ai.id);
-        inFlight++;
-      }
-    }
-    return allowed;
-  }, [aiSeats, coreReady, doneSet, safetyUnlocked]);
-
-  const fallbackChairs = (
-    <>
-      {SEAT_TRANSFORMS.map((st) => {
-        if (st.slot === 0 || !activeSlots.includes(st.slot)) return null;
-        return (
-          <FallbackArmchair
-            key={`fchair_${st.slot}`}
-            position={st.chairPos}
-            rotationY={st.facingYaw}
-          />
-        );
-      })}
-    </>
-  );
-
-  return (
-    <>
-      {/* Stage 0a: Standing House Croupier (0.88 MB pure glTF 2.0) */}
-      <SceneAssetBoundary fallback={<FallbackStandingDealer />}>
-        <Suspense fallback={null}>
-          <StandingHouseDealer actingSeatSlot={actingSlot} dealTriggerKey={streetKey} />
-          <SuspenseResolveSignal id="__dealer" onResolved={markDone} />
-        </Suspense>
-      </SceneAssetBoundary>
-
-      {/* Stage 0b: High-Back Carved Leather VIP Armchairs (0.49 MB pure glTF 2.0, instant walnut/leather fallback on Frame 1) */}
-      <SceneAssetBoundary fallback={fallbackChairs}>
-        <Suspense fallback={fallbackChairs}>
-          {SEAT_TRANSFORMS.map((st) => {
-            if (st.slot === 0 || !activeSlots.includes(st.slot)) return null;
-            return (
-              <LuxuryArmchair
-                key={`chair_${st.slot}`}
-                position={st.chairPos}
-                rotationY={st.facingYaw}
-                occupied={true}
-              />
-            );
-          })}
-          <SuspenseResolveSignal id="__chair" onResolved={markDone} />
-        </Suspense>
-      </SceneAssetBoundary>
-
-      {/* Stage 1+: Seated Photogrammetry VIP AI Opponents (1-by-1 dedicated bandwidth in camera-FOV order!) */}
-      {aiSeats.map((ai) => {
-        const pid = ai.persona?.id ?? ai.id;
-        const isActing = actingSeat !== null ? actingSeat === ai.seatIndex : false;
-        const isDealer = dealerSeat !== null ? dealerSeat === ai.seatIndex : false;
-        const placeholder = <SeatNameplatePlaceholder player={ai} />;
-
-        if (!allowedIds.has(ai.id)) {
-          return <group key={ai.id}>{placeholder}</group>;
-        }
-
-        return (
-          <SceneAssetBoundary
-            key={ai.id}
-            fallback={<FallbackSeatedVip player={ai} isActing={isActing} isDealer={isDealer} />}
-          >
-            <Suspense fallback={placeholder}>
-              <SeatedAiCharacter
-                player={ai}
-                isActing={isActing}
-                isDealer={isDealer}
-                actingSeatSlot={actingSlot}
-                streetKey={streetKey}
-                isWinner={winnerIds.has(ai.id)}
-              />
-              <SuspenseResolveSignal id={pid} onResolved={markDone} />
-            </Suspense>
-          </SceneAssetBoundary>
-        );
-      })}
-    </>
   );
 }
 
@@ -255,6 +106,21 @@ export function CasinoScene() {
     [displayPlayers]
   );
 
+  const fallbackChairs = (
+    <>
+      {SEAT_TRANSFORMS.map((st) => {
+        if (st.slot === 0 || !activeSlots.includes(st.slot)) return null;
+        return (
+          <FallbackArmchair
+            key={`fchair_${st.slot}`}
+            position={st.chairPos}
+            rotationY={st.facingYaw}
+          />
+        );
+      })}
+    </>
+  );
+
   return (
     <div className="fixed inset-0 w-full h-full">
       <Canvas
@@ -275,16 +141,55 @@ export function CasinoScene() {
         {/* 9-Player Oval Poker Table, Cards, Multi-Denom 3D Chips & Card-Peeking (Renders immediately!) */}
         <PokerTableAndProps table={table} />
 
-        {/* Dedicated-bandwidth 1-by-1 Photogrammetry Character & Armchair Scheduler */}
-        <SequentialSceneCharacters
-          activeSlots={activeSlots}
-          aiSeats={aiSeats}
-          actingSeat={table ? table.actingSeat : null}
-          dealerSeat={table ? table.dealerSeat : null}
-          actingSlot={actingSlot}
-          streetKey={streetKey}
-          winnerIds={winnerIds}
-        />
+        {/* Standing House Croupier (Priority 0: 2 x 205KB gzip chunks = 0.41MB total!) */}
+        <SceneAssetBoundary fallback={<FallbackStandingDealer />}>
+          <Suspense fallback={null}>
+            <StandingHouseDealer actingSeatSlot={actingSlot} dealTriggerKey={streetKey} />
+          </Suspense>
+        </SceneAssetBoundary>
+
+        {/* High-Back Carved Leather VIP Armchairs (Priority 0: 2 x 135KB gzip chunks = 0.27MB total!) */}
+        <SceneAssetBoundary fallback={fallbackChairs}>
+          <Suspense fallback={fallbackChairs}>
+            {SEAT_TRANSFORMS.map((st) => {
+              if (st.slot === 0 || !activeSlots.includes(st.slot)) return null;
+              return (
+                <LuxuryArmchair
+                  key={`chair_${st.slot}`}
+                  position={st.chairPos}
+                  rotationY={st.facingYaw}
+                  occupied={true}
+                />
+              );
+            })}
+          </Suspense>
+        </SceneAssetBoundary>
+
+        {/* Seated Photogrammetry DeepSeek AI Opponents (Priority 1..8: 256KB gzip chunks with 6x auto-retry!) */}
+        {aiSeats.map((ai) => {
+          const isActing = table ? table.actingSeat === ai.seatIndex : false;
+          const isDealer = table ? table.dealerSeat === ai.seatIndex : false;
+          const prio = SLOT_STREAM_PRIORITY[ai.totalSeatSlot] ?? 8;
+
+          return (
+            <SceneAssetBoundary
+              key={ai.id}
+              fallback={<FallbackSeatedVip player={ai} isActing={isActing} isDealer={isDealer} />}
+            >
+              <Suspense fallback={<SeatNameplatePlaceholder player={ai} />}>
+                <SeatedAiCharacter
+                  player={ai}
+                  isActing={isActing}
+                  isDealer={isDealer}
+                  actingSeatSlot={actingSlot}
+                  streetKey={streetKey}
+                  isWinner={winnerIds.has(ai.id)}
+                  streamPriority={prio}
+                />
+              </Suspense>
+            </SceneAssetBoundary>
+          );
+        })}
 
         {/* Subtle Cinematic Chandelier & Candlelight Bloom + Vignette */}
         <EffectComposer multisampling={4}>

@@ -1,25 +1,23 @@
-import { Html, useGLTF } from '@react-three/drei';
+import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { assetUrl } from '../assets/assetUrl';
+import { CharacterModelKey, useResilientGLTF } from '../assets/resilientGlbLoader';
 import { soundEngine } from '../audio/soundEngine';
 import { VISEME_NAMES, voiceEngine } from '../audio/voiceEngine';
 import { PlayerActionType, PlayerState } from '../poker/types';
 import { SEAT_TRANSFORMS, TABLE_HEIGHT } from './tableLayout';
 
-const MODEL_PATHS: Record<string, string> = {
-  armchair: assetUrl('/models/vip_armchair.glb?v=22'),
-  dealer: assetUrl('/models/dealer.glb?v=22'),
-  viktor: assetUrl('/models/vip_viktor.glb?v=22'),
-  lorenzo: assetUrl('/models/vip_lorenzo.glb?v=22'),
-  arthur: assetUrl('/models/vip_arthur.glb?v=22'),
-  celeste: assetUrl('/models/vip_celeste.glb?v=22'),
-  chen: assetUrl('/models/vip_chen.glb?v=22'),
-  elena: assetUrl('/models/vip_elena.glb?v=22'),
-  marcus: assetUrl('/models/vip_marcus.glb?v=22'),
-  sophia: assetUrl('/models/vip_sophia.glb?v=22'),
+const PERSONA_MODEL_KEYS: Record<string, CharacterModelKey> = {
+  viktor: 'viktor',
+  lorenzo: 'lorenzo',
+  arthur: 'arthur',
+  celeste: 'celeste',
+  chen: 'chen',
+  elena: 'elena',
+  marcus: 'marcus',
+  sophia: 'sophia',
 };
 
 interface MorphMeshBinding {
@@ -466,7 +464,7 @@ export function LuxuryArmchair({
   rotationY: number;
   occupied?: boolean;
 }) {
-  const { scene } = useGLTF(MODEL_PATHS.armchair, false, false);
+  const { scene } = useResilientGLTF('armchair', 0);
   const cloned = useMemo(() => {
     const c = scene.clone(true);
     c.traverse((o) => {
@@ -501,6 +499,7 @@ export function SeatedAiCharacter({
   actingSeatSlot,
   streetKey,
   isWinner = false,
+  streamPriority = 3,
 }: {
   player: PlayerState;
   isActing: boolean;
@@ -508,13 +507,14 @@ export function SeatedAiCharacter({
   actingSeatSlot: number | null;
   streetKey: string;
   isWinner?: boolean;
+  streamPriority?: number;
 }) {
   const seat = SEAT_TRANSFORMS[player.totalSeatSlot];
   const personaId = player.persona?.id ?? 'viktor';
-  const modelUrl = MODEL_PATHS[personaId] ?? MODEL_PATHS.viktor;
+  const modelKey = PERSONA_MODEL_KEYS[personaId] ?? 'viktor';
   const hasGlasses = personaId === 'viktor' || personaId === 'chen';
 
-  const { scene, animations } = useGLTF(modelUrl, false, false);
+  const { scene, animations } = useResilientGLTF(modelKey, streamPriority);
   const rig = useMemo(() => cloneV11Rig(scene), [scene]);
 
   // Setup THREE.AnimationMixer & bind all baked optical mocap clips
@@ -1093,7 +1093,7 @@ export function StandingHouseDealer({
   actingSeatSlot: number | null;
   dealTriggerKey: string;
 }) {
-  const { scene, animations } = useGLTF(MODEL_PATHS.dealer, false, false);
+  const { scene, animations } = useResilientGLTF('dealer', 0);
   const rig = useMemo(() => cloneV11Rig(scene), [scene]);
 
   const mixerData = useMemo(() => {
