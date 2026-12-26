@@ -8,6 +8,7 @@ import { LuxuryArmchair, SeatedAiCharacter, StandingHouseDealer } from './Charac
 import { FpvCameraRig } from './FpvCameraRig';
 import { GrandCasinoHall } from './GrandCasinoHall';
 import { PokerTableAndProps } from './PokerTableAndProps';
+import { AssetStreamingBadge, SceneAssetBoundary } from './SceneAssetBoundary';
 import { SEAT_TRANSFORMS } from './tableLayout';
 
 export function CasinoScene() {
@@ -53,60 +54,71 @@ export function CasinoScene() {
           toneMappingExposure: 1.0,
         }}
       >
-        <Suspense fallback={null}>
-          <FpvCameraRig />
+        <FpvCameraRig />
 
-          {/* 36m × 46m × 16.5m Monte Carlo Royal VIP Casino Hall */}
-          <GrandCasinoHall />
+        {/* 36m × 46m × 16.8m Monte Carlo Royal VIP Casino Hall (Procedural — renders immediately on Frame 1!) */}
+        <GrandCasinoHall />
 
-          {/* 9-Player Oval Poker Table, Cards, Multi-Denom 3D Chips & Card-Peeking */}
-          <PokerTableAndProps table={table} />
+        {/* 9-Player Oval Poker Table, Cards, Multi-Denom 3D Chips & Card-Peeking (Procedural — renders immediately!) */}
+        <PokerTableAndProps table={table} />
 
-          {/* Standing House Croupier at North Cutout */}
-          <StandingHouseDealer actingSeatSlot={actingSlot} dealTriggerKey={streetKey} />
+        {/* Standing House Croupier at North Cutout (independent async boundary) */}
+        <SceneAssetBoundary>
+          <Suspense fallback={null}>
+            <StandingHouseDealer actingSeatSlot={actingSlot} dealTriggerKey={streetKey} />
+          </Suspense>
+        </SceneAssetBoundary>
 
-          {/* High-Back Carved Leather VIP Armchairs dynamically arranged around the Table */}
-          {SEAT_TRANSFORMS.map((st) => {
-            if (st.slot === 0) return null;
-            const isSeatActive = activeSlots.includes(st.slot);
-            if (!isSeatActive) return null;
-            return (
-              <LuxuryArmchair
-                key={`chair_${st.slot}`}
-                position={st.chairPos}
-                rotationY={st.facingYaw}
-                occupied={true}
-              />
-            );
-          })}
+        {/* High-Back Carved Leather VIP Armchairs dynamically arranged around the Table */}
+        <SceneAssetBoundary>
+          <Suspense fallback={null}>
+            {SEAT_TRANSFORMS.map((st) => {
+              if (st.slot === 0) return null;
+              const isSeatActive = activeSlots.includes(st.slot);
+              if (!isSeatActive) return null;
+              return (
+                <LuxuryArmchair
+                  key={`chair_${st.slot}`}
+                  position={st.chairPos}
+                  rotationY={st.facingYaw}
+                  occupied={true}
+                />
+              );
+            })}
+          </Suspense>
+        </SceneAssetBoundary>
 
-          {/* Seated DeepSeek AI Opponent Characters (Live in match & dynamic preview in Setup!) */}
-          {displayPlayers
-            .filter((p) => !p.isHuman && p.status !== 'out')
-            .map((ai) => (
-              <SeatedAiCharacter
-                key={ai.id}
-                player={ai}
-                isActing={table ? table.actingSeat === ai.seatIndex : false}
-                isDealer={table ? table.dealerSeat === ai.seatIndex : false}
-                actingSeatSlot={actingSlot}
-                streetKey={streetKey}
-                isWinner={winnerIds.has(ai.id)}
-              />
-            ))}
+        {/* Seated DeepSeek AI Opponent Characters — each seat streams in independently as soon as its GLB arrives! */}
+        {displayPlayers
+          .filter((p) => !p.isHuman && p.status !== 'out')
+          .map((ai) => (
+            <SceneAssetBoundary key={ai.id}>
+              <Suspense fallback={null}>
+                <SeatedAiCharacter
+                  player={ai}
+                  isActing={table ? table.actingSeat === ai.seatIndex : false}
+                  isDealer={table ? table.dealerSeat === ai.seatIndex : false}
+                  actingSeatSlot={actingSlot}
+                  streetKey={streetKey}
+                  isWinner={winnerIds.has(ai.id)}
+                />
+              </Suspense>
+            </SceneAssetBoundary>
+          ))}
 
-          {/* Subtle Cinematic Chandelier & Candlelight Bloom + Vignette (high threshold so cards/shirts never clip) */}
-          <EffectComposer multisampling={4}>
-            <Bloom
-              intensity={0.24}
-              luminanceThreshold={1.15}
-              luminanceSmoothing={0.35}
-              mipmapBlur
-            />
-            <Vignette eskil={false} offset={0.2} darkness={0.42} />
-          </EffectComposer>
-        </Suspense>
+        {/* Subtle Cinematic Chandelier & Candlelight Bloom + Vignette */}
+        <EffectComposer multisampling={4}>
+          <Bloom
+            intensity={0.24}
+            luminanceThreshold={1.15}
+            luminanceSmoothing={0.35}
+            mipmapBlur
+          />
+          <Vignette eskil={false} offset={0.2} darkness={0.42} />
+        </EffectComposer>
       </Canvas>
+
+      <AssetStreamingBadge />
     </div>
   );
 }

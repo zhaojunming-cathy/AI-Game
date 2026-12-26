@@ -1,8 +1,9 @@
 import { Environment, MeshReflectorMaterial } from '@react-three/drei';
 import { assetUrl } from '../assets/assetUrl';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { SceneAssetBoundary } from './SceneAssetBoundary';
 import {
   getBlackGoldMarbleTextures,
   getCitySkylineTexture,
@@ -517,13 +518,17 @@ export function GrandCasinoHall() {
 
   return (
     <group>
-      {/* Local Poly Haven 2K Real Photography Ballroom HDRI for True Corneal Catchlights & Dermal Subsurface Reflections */}
+      {/* Local Ballroom HDRI isolated in its own Suspense/ErrorBoundary so hall geometry & lights render on Frame 1 */}
       <color attach="background" args={['#090A10']} />
-      <Environment
-        files={assetUrl('/hdri/ballroom_2k.hdr')}
-        background={false}
-        environmentIntensity={0.45}
-      />
+      <SceneAssetBoundary>
+        <Suspense fallback={null}>
+          <Environment
+            files={assetUrl('/hdri/ballroom_2k.hdr')}
+            background={false}
+            environmentIntensity={0.45}
+          />
+        </Suspense>
+      </SceneAssetBoundary>
 
       {/* Subtle Atmospheric Depth Fog for 46m Architectural Perspective */}
       <fog attach="fog" args={['#090A10', 24, 58]} />
