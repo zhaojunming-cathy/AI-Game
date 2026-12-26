@@ -1,0 +1,54 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run poker engine unit tests
+        run: npm test
+
+      - name: Build static bundle for GitHub Pages
+        env:
+          VITE_DEEPSEEK_API_KEY: ''
+        run: |
+          npm run build
+          touch dist/.nojekyll
+
+      - name: Guard against accidental API key bundling
+        run: |
+          if grep -R -E 'sk-[A-Za-z0-9]{20,}' dist/ >/dev/null 2>&1; then
+            echo "Secret API key detected in dist/!" >&2
+            exit 1
+          fi
+
+      - name: Publish dist/ to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          enable_jekyll: false

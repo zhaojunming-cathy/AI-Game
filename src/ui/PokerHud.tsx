@@ -1,5 +1,6 @@
 import {
   BrainCircuit,
+  ChevronDown,
   Compass,
   Eye,
   Focus,
@@ -13,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { evaluateBestHand } from '../poker/evaluator';
 import {
   getContestedSidePotsForHud,
@@ -51,6 +52,13 @@ const DARK_GOLD_PANEL_STYLE = {
   background: 'linear-gradient(180deg, rgba(14, 16, 23, 0.95) 0%, rgba(9, 11, 16, 0.97) 100%)',
 };
 
+const CAMERA_GAZE_PRESETS = [
+  ['default', '牌桌'],
+  ['left', '左壁炉'],
+  ['right', '右吧台'],
+  ['chandelier', '穹顶灯'],
+] as const;
+
 export function PokerHud() {
   const table = useGameStore((s) => s.table);
   const isSetupModalOpen = useGameStore((s) => s.isSetupModalOpen);
@@ -69,6 +77,19 @@ export function PokerHud() {
   const isFocusedZoom = useGameStore((s) => s.isFocusedZoom);
   const toggleFocusedZoom = useGameStore((s) => s.toggleFocusedZoom);
   const setCameraPreset = useGameStore((s) => s.setCameraPreset);
+  const [isGazeMenuOpen, setIsGazeMenuOpen] = useState(false);
+  const gazeMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isGazeMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (gazeMenuRef.current && !gazeMenuRef.current.contains(e.target as Node)) {
+        setIsGazeMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isGazeMenuOpen]);
 
   const isLogDrawerOpen = useGameStore((s) => s.isLogDrawerOpen);
   const toggleLogDrawer = useGameStore((s) => s.toggleLogDrawer);
@@ -217,21 +238,14 @@ export function PokerHud() {
           )}
         </div>
 
-        {/* Top-Right: Compact Non-Wrapping Gaze Pills + Focus + Review + Audio + Settings */}
+        {/* Top-Right: Compact Non-Wrapping Gaze Pills + Mobile Gaze Menu + Focus + Review + Audio + Settings */}
         <div className="pointer-events-auto flex items-center gap-1.5">
           <div
             style={DARK_GOLD_PANEL_STYLE}
             className="hidden lg:flex items-center gap-0.5 px-2 py-1.5 rounded-xl border border-gold-500/35 text-[11px]"
           >
             <Compass className="w-3.5 h-3.5 text-gold-400 mx-1" />
-            {(
-              [
-                ['default', '牌桌'],
-                ['left', '左壁炉'],
-                ['right', '右吧台'],
-                ['chandelier', '穹顶灯'],
-              ] as const
-            ).map(([preset, label]) => (
+            {CAMERA_GAZE_PRESETS.map(([preset, label]) => (
               <button
                 key={preset}
                 onClick={() => {
@@ -247,6 +261,59 @@ export function PokerHud() {
                 {label}
               </button>
             ))}
+          </div>
+
+          {/* Compact Gaze Preset Dropdown for Narrow / Mobile Screens (< 1024px) */}
+          <div ref={gazeMenuRef} className="relative lg:hidden">
+            <button
+              onClick={() => setIsGazeMenuOpen((prev) => !prev)}
+              style={isGazeMenuOpen ? undefined : DARK_GOLD_PANEL_STYLE}
+              className={`px-2.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1 transition ${
+                isGazeMenuOpen || (cameraPreset !== 'default' && !isFocusedZoom)
+                  ? 'bg-gold-500/35 border-gold-300 text-gold-100 shadow-gold'
+                  : 'border-gold-500/35 text-zinc-200 hover:border-gold-400'
+              }`}
+              title="切换环视视角（牌桌 / 左壁炉 / 右吧台 / 穹顶灯）"
+            >
+              <Compass className="w-3.5 h-3.5 text-gold-300" />
+              <span className="hidden sm:inline">
+                {CAMERA_GAZE_PRESETS.find(([p]) => p === cameraPreset)?.[1] ?? '视角'}
+              </span>
+              <ChevronDown
+                className={`w-3 h-3 text-gold-300/80 transition-transform ${
+                  isGazeMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {isGazeMenuOpen && (
+              <div
+                style={DARK_GOLD_PANEL_STYLE}
+                className="absolute right-0 mt-1.5 w-28 py-1 rounded-xl border border-gold-400/50 shadow-gold-strong z-50 flex flex-col"
+              >
+                {CAMERA_GAZE_PRESETS.map(([preset, label]) => {
+                  const active = cameraPreset === preset && !isFocusedZoom;
+                  return (
+                    <button
+                      key={preset}
+                      onClick={() => {
+                        toggleFocusedZoom(false);
+                        setCameraPreset(preset);
+                        setIsGazeMenuOpen(false);
+                      }}
+                      className={`px-3 py-1.5 text-left text-xs transition flex items-center justify-between ${
+                        active
+                          ? 'bg-gold-500/30 text-gold-100 font-semibold'
+                          : 'text-zinc-300 hover:bg-gold-500/15 hover:text-gold-200'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {active && <span className="w-1.5 h-1.5 rounded-full bg-gold-300" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <button

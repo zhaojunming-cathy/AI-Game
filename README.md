@@ -20,9 +20,14 @@ npm test
 
 # 构建生产版本
 npm run build
+
+# 一键安全构建并发布到 GitHub Pages（自动剥离本地 .env 私钥并运行单测）
+npm run deploy
 ```
 
-> 当前开发环境已在 `http://localhost:5173/` 启动，可直接打开浏览器即刻落座游玩。
+> **线上试玩地址（GitHub Pages）**：https://zhaojunming-cathy.github.io/AI-Game/
+>
+> 仓库已配置 `.github/workflows/deploy-pages.yml`（推送 `main` 分支自动跑测、构建并同步 `gh-pages`），本地也可随时执行 `npm run deploy` 一键更新线上版本。
 
 ## 核心特性
 

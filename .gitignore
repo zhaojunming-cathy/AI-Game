@@ -17,7 +17,9 @@ npm-debug.log*
 .idea/
 
 # Intermediate Large Blender Source Packs, Blend Backups & Temp Bake Caches
-# (Final runtime .glb models, HDRI, and audio are tracked under public/)
+# (Final runtime .glb models, HDRI, and audio are tracked under public/;
+#  curated character design sheets are tracked under design_concepts/)
+demo/
 blender_renders/
 blender_assets/__pycache__/
 blender_assets/*.blend
