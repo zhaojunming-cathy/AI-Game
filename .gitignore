@@ -1,0 +1,32 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Local Env & Logs
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Intermediate Large Blender Source Packs, Blend Backups & Temp Bake Caches
+# (Final runtime .glb models, HDRI, and audio are tracked under public/)
+blender_renders/
+blender_assets/__pycache__/
+blender_assets/*.blend
+blender_assets/*.blend1
+blender_assets/*.zip
+blender_assets/blender_assets.cats.txt
+blender_assets/baked_*/
+blender_assets/mpfb_packs/
+blender_assets/mixamo_mocap/
+blender_assets/rocketbox_raw/
+blender_assets/textures/
+blender_assets/thumbnails/

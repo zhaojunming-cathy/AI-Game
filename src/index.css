@@ -1,0 +1,62 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #07080a;
+}
+
+/* Custom gold scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(12, 13, 18, 0.7);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(207, 160, 50, 0.45);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(227, 180, 72, 0.8);
+}
+
+/* Custom range slider for luxury gold bet sizing */
+input[type='range'].gold-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(90deg, rgba(207, 160, 50, 0.25), rgba(227, 180, 72, 0.65));
+  height: 6px;
+  border-radius: 999px;
+  outline: none;
+  border: 1px solid rgba(227, 180, 72, 0.35);
+}
+
+input[type='range'].gold-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fdf6df, #cfa032 65%, #75510e 100%);
+  border: 1.5px solid #fdf6df;
+  box-shadow: 0 0 12px rgba(227, 180, 72, 0.75);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+input[type='range'].gold-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
