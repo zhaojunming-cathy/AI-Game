@@ -1,3 +1,4 @@
+import { assetUrl } from '../assets/assetUrl';
 import { SEAT_TRANSFORMS } from '../scene/tableLayout';
 
 /**
@@ -9,45 +10,45 @@ import { SEAT_TRANSFORMS } from '../scene/tableLayout';
  */
 
 const SFX_MANIFEST = {
-  shuffle: ['/audio/sfx/card-shuffle.mp3', '/audio/sfx/card-fan-1.mp3'],
+  shuffle: [assetUrl('/audio/sfx/card-shuffle.mp3'), assetUrl('/audio/sfx/card-fan-1.mp3')],
   cardSlide: [
-    '/audio/sfx/card-slide-1.mp3',
-    '/audio/sfx/card-slide-2.mp3',
-    '/audio/sfx/card-slide-3.mp3',
-    '/audio/sfx/card-slide-4.mp3',
-    '/audio/sfx/card-slide-5.mp3',
-    '/audio/sfx/card-slide-6.mp3',
+    assetUrl('/audio/sfx/card-slide-1.mp3'),
+    assetUrl('/audio/sfx/card-slide-2.mp3'),
+    assetUrl('/audio/sfx/card-slide-3.mp3'),
+    assetUrl('/audio/sfx/card-slide-4.mp3'),
+    assetUrl('/audio/sfx/card-slide-5.mp3'),
+    assetUrl('/audio/sfx/card-slide-6.mp3'),
   ],
   cardFlip: [
-    '/audio/sfx/card-place-1.mp3',
-    '/audio/sfx/card-place-2.mp3',
-    '/audio/sfx/card-place-3.mp3',
-    '/audio/sfx/card-place-4.mp3',
+    assetUrl('/audio/sfx/card-place-1.mp3'),
+    assetUrl('/audio/sfx/card-place-2.mp3'),
+    assetUrl('/audio/sfx/card-place-3.mp3'),
+    assetUrl('/audio/sfx/card-place-4.mp3'),
   ],
-  cardPeek: ['/audio/sfx/card-shove-1.mp3', '/audio/sfx/card-shove-2.mp3'],
+  cardPeek: [assetUrl('/audio/sfx/card-shove-1.mp3'), assetUrl('/audio/sfx/card-shove-2.mp3')],
   chipLay: [
-    '/audio/sfx/chip-lay-1.mp3',
-    '/audio/sfx/chip-lay-2.mp3',
-    '/audio/sfx/chip-lay-3.mp3',
+    assetUrl('/audio/sfx/chip-lay-1.mp3'),
+    assetUrl('/audio/sfx/chip-lay-2.mp3'),
+    assetUrl('/audio/sfx/chip-lay-3.mp3'),
   ],
   chipCollide: [
-    '/audio/sfx/chips-collide-1.mp3',
-    '/audio/sfx/chips-collide-2.mp3',
-    '/audio/sfx/chips-collide-3.mp3',
-    '/audio/sfx/chips-collide-4.mp3',
+    assetUrl('/audio/sfx/chips-collide-1.mp3'),
+    assetUrl('/audio/sfx/chips-collide-2.mp3'),
+    assetUrl('/audio/sfx/chips-collide-3.mp3'),
+    assetUrl('/audio/sfx/chips-collide-4.mp3'),
   ],
   chipStack: [
-    '/audio/sfx/chips-stack-1.mp3',
-    '/audio/sfx/chips-stack-2.mp3',
-    '/audio/sfx/chips-stack-3.mp3',
-    '/audio/sfx/chips-stack-4.mp3',
-    '/audio/sfx/chips-stack-5.mp3',
-    '/audio/sfx/chips-stack-6.mp3',
+    assetUrl('/audio/sfx/chips-stack-1.mp3'),
+    assetUrl('/audio/sfx/chips-stack-2.mp3'),
+    assetUrl('/audio/sfx/chips-stack-3.mp3'),
+    assetUrl('/audio/sfx/chips-stack-4.mp3'),
+    assetUrl('/audio/sfx/chips-stack-5.mp3'),
+    assetUrl('/audio/sfx/chips-stack-6.mp3'),
   ],
   chipHandle: [
-    '/audio/sfx/chips-handle-1.mp3',
-    '/audio/sfx/chips-handle-3.mp3',
-    '/audio/sfx/chips-handle-5.mp3',
+    assetUrl('/audio/sfx/chips-handle-1.mp3'),
+    assetUrl('/audio/sfx/chips-handle-3.mp3'),
+    assetUrl('/audio/sfx/chips-handle-5.mp3'),
   ],
 } as const;
 
@@ -140,7 +141,7 @@ class LuxuryPokerSoundEngine {
     Object.values(SFX_MANIFEST).forEach((arr) => arr.forEach((u) => allUrls.add(u)));
 
     // Load Salon Impulse Response for authentic Monte Carlo room acoustics
-    fetch('/audio/sfx/ir_salon.wav')
+    fetch(assetUrl('/audio/sfx/ir_salon.wav'))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
       .then((ab) => ctx.decodeAudioData(ab))
       .then((irBuf) => {

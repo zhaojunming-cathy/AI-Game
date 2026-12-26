@@ -1,4 +1,5 @@
 import { Environment, MeshReflectorMaterial } from '@react-three/drei';
+import { assetUrl } from '../assets/assetUrl';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -519,7 +520,7 @@ export function GrandCasinoHall() {
       {/* Local Poly Haven 2K Real Photography Ballroom HDRI for True Corneal Catchlights & Dermal Subsurface Reflections */}
       <color attach="background" args={['#090A10']} />
       <Environment
-        files="/hdri/ballroom_2k.hdr"
+        files={assetUrl('/hdri/ballroom_2k.hdr')}
         background={false}
         environmentIntensity={0.45}
       />

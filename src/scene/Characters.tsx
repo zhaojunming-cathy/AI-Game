@@ -3,22 +3,23 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { assetUrl } from '../assets/assetUrl';
 import { soundEngine } from '../audio/soundEngine';
 import { VISEME_NAMES, voiceEngine } from '../audio/voiceEngine';
 import { PlayerActionType, PlayerState } from '../poker/types';
 import { SEAT_TRANSFORMS, TABLE_HEIGHT } from './tableLayout';
 
 const MODEL_PATHS: Record<string, string> = {
-  armchair: '/models/vip_armchair.glb?v=12',
-  dealer: '/models/dealer.glb?v=15',
-  viktor: '/models/vip_viktor.glb?v=13',
-  lorenzo: '/models/vip_lorenzo.glb?v=13',
-  arthur: '/models/vip_arthur.glb?v=13',
-  celeste: '/models/vip_celeste.glb?v=13',
-  chen: '/models/vip_chen.glb?v=13',
-  elena: '/models/vip_elena.glb?v=13',
-  marcus: '/models/vip_marcus.glb?v=13',
-  sophia: '/models/vip_sophia.glb?v=13',
+  armchair: assetUrl('/models/vip_armchair.glb?v=12'),
+  dealer: assetUrl('/models/dealer.glb?v=15'),
+  viktor: assetUrl('/models/vip_viktor.glb?v=13'),
+  lorenzo: assetUrl('/models/vip_lorenzo.glb?v=13'),
+  arthur: assetUrl('/models/vip_arthur.glb?v=13'),
+  celeste: assetUrl('/models/vip_celeste.glb?v=13'),
+  chen: assetUrl('/models/vip_chen.glb?v=13'),
+  elena: assetUrl('/models/vip_elena.glb?v=13'),
+  marcus: assetUrl('/models/vip_marcus.glb?v=13'),
+  sophia: assetUrl('/models/vip_sophia.glb?v=13'),
 };
 
 Object.values(MODEL_PATHS).forEach((p) => useGLTF.preload(p));

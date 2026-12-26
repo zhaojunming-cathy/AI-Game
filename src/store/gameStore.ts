@@ -67,6 +67,21 @@ interface GameStoreState {
 }
 
 const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
+const SAVED_API_KEY_STORAGE_KEY = 'mc_royal_holdem_deepseek_key';
+
+function loadInitialApiKey(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(SAVED_API_KEY_STORAGE_KEY);
+      if (saved && saved.trim().length > 0) {
+        return saved.trim();
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  return DEFAULT_DEEPSEEK_API_KEY;
+}
 
 export const useGameStore = create<GameStoreState>((set, get) => {
   function playSpatialActionSound(
@@ -288,14 +303,16 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       buyIn: 10000,
       smallBlind: 50,
       bigBlind: 100,
-      apiKey: DEFAULT_DEEPSEEK_API_KEY,
+      apiKey: loadInitialApiKey(),
       apiBaseUrl: DEFAULT_DEEPSEEK_BASE_URL,
       model: DEFAULT_DEEPSEEK_MODEL,
     },
     apiStatus: {
       checking: false,
       ok: null,
-      message: '准备就绪，内置 DeepSeek 官方直连配置',
+      message: loadInitialApiKey()
+        ? '准备就绪，内置 DeepSeek 官方直连配置'
+        : '准备就绪（输入 DeepSeek API Key 可开启大模型实时博弈，未填自动启用高智商本地策略）',
     },
 
     table: null,
@@ -310,10 +327,22 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     bgmEnabled: true,
     voiceEnabled: true,
 
-    updateConfig: (patch) =>
+    updateConfig: (patch) => {
+      if (typeof patch.apiKey === 'string' && typeof window !== 'undefined') {
+        try {
+          if (patch.apiKey.trim()) {
+            window.localStorage.setItem(SAVED_API_KEY_STORAGE_KEY, patch.apiKey.trim());
+          } else {
+            window.localStorage.removeItem(SAVED_API_KEY_STORAGE_KEY);
+          }
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
       set((s) => ({
         config: { ...s.config, ...patch },
-      })),
+      }));
+    },
 
     verifyApi: async () => {
       const { apiBaseUrl, apiKey, model } = get().config;

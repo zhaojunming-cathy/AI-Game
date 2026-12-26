@@ -1,3 +1,4 @@
+import { assetUrl } from '../assets/assetUrl';
 import { PlayerActionType, PlayerState } from '../poker/types';
 import { soundEngine } from './soundEngine';
 
@@ -227,7 +228,7 @@ class PersonaVoiceEngine {
     if (this.manifest || this.manifestLoading || typeof fetch === 'undefined') return;
     this.manifestLoading = true;
     try {
-      const res = await fetch('/audio/voices/manifest.json');
+      const res = await fetch(assetUrl('/audio/voices/manifest.json'));
       if (res.ok) {
         this.manifest = await res.json();
       }
@@ -284,7 +285,8 @@ class PersonaVoiceEngine {
       } catch {}
     }
 
-    const studioUrl = this.manifest?.[personaId]?.[spokenLine];
+    const rawStudioUrl = this.manifest?.[personaId]?.[spokenLine];
+    const studioUrl = rawStudioUrl ? assetUrl(rawStudioUrl) : undefined;
     const ctx = soundEngine.getContext();
 
     if (studioUrl && ctx) {
