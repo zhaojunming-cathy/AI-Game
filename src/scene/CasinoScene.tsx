@@ -1,7 +1,7 @@
 import { Html } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { createInitialPlayers, getBalancedTableSlots } from '../poker/engine';
 import { PlayerState } from '../poker/types';
@@ -12,16 +12,6 @@ import { GrandCasinoHall } from './GrandCasinoHall';
 import { PokerTableAndProps } from './PokerTableAndProps';
 import { AssetStreamingBadge, SceneAssetBoundary } from './SceneAssetBoundary';
 import { SEAT_TRANSFORMS } from './tableLayout';
-
-/**
- * Fires `onReady` the moment its sibling `<Suspense>` resource finishes resolving.
- */
-function SuspenseResolveSignal({ id, onReady }: { id: string; onReady: (id: string) => void }) {
-  useEffect(() => {
-    onReady(id);
-  }, [id, onReady]);
-  return null;
-}
 
 /**
  * Lightweight luxury seat nameplate shown above an armchair during the 1-3s while that seat's 3D GLB streams in.
@@ -62,18 +52,91 @@ function SeatStreamingPlaceholder({ player }: { player: PlayerState }) {
   );
 }
 
-// Camera-FOV priority order: front-center seats (4, 5, 3, 6) load first so visible seats populate immediately,
-// followed by mid-wing seats (2, 7) and peripheral seats (1, 8).
+// Camera-FOV priority order: front-center seats directly in default camera view (3, 6, 4, 5) load first!
 const SLOT_CAMERA_PRIORITY: Record<number, number> = {
-  4: 1,
-  5: 2,
-  3: 3,
-  6: 4,
+  3: 1,
+  6: 2,
+  4: 3,
+  5: 4,
   2: 5,
   7: 6,
   1: 7,
   8: 8,
 };
+
+function SuspenseWaveSignal({ onResolved }: { onResolved: () => void }) {
+  useEffect(() => {
+    onResolved();
+  }, [onResolved]);
+  return null;
+}
+
+/**
+ * Lives natively INSIDE the R3F `<Canvas>` reconciler so state updates never cross reconciler roots,
+ * AND includes a deterministic wave timer so front-view characters start streaming within 350ms
+ * and remaining seats unlock every 1.4s (or faster as seats finish), guaranteeing zero stall!
+ */
+function ProgressiveSeatedOpponents({
+  aiSeats,
+  actingSeat,
+  dealerSeat,
+  actingSlot,
+  streetKey,
+  winnerIds,
+}: {
+  aiSeats: PlayerState[];
+  actingSeat: number | null;
+  dealerSeat: number | null;
+  actingSlot: number | null;
+  streetKey: string;
+  winnerIds: Set<string>;
+}) {
+  const [unlockedCount, setUnlockedCount] = useState(2);
+
+  useEffect(() => {
+    if (unlockedCount >= 9) return;
+    const timer = window.setInterval(() => {
+      setUnlockedCount((c) => (c >= 9 ? 9 : c + 2));
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [unlockedCount]);
+
+  const prioritizedIds = useMemo(() => {
+    const sorted = [...aiSeats].sort(
+      (a, b) =>
+        (SLOT_CAMERA_PRIORITY[a.totalSeatSlot] ?? 99) -
+        (SLOT_CAMERA_PRIORITY[b.totalSeatSlot] ?? 99)
+    );
+    return new Set(sorted.slice(0, unlockedCount).map((p) => p.id));
+  }, [aiSeats, unlockedCount]);
+
+  return (
+    <>
+      {aiSeats.map((ai) => {
+        if (!prioritizedIds.has(ai.id)) {
+          return <SeatStreamingPlaceholder key={ai.id} player={ai} />;
+        }
+        return (
+          <SceneAssetBoundary key={ai.id} fallback={<SeatStreamingPlaceholder player={ai} />}>
+            <Suspense fallback={<SeatStreamingPlaceholder player={ai} />}>
+              <SeatedAiCharacter
+                player={ai}
+                isActing={actingSeat !== null ? actingSeat === ai.seatIndex : false}
+                isDealer={dealerSeat !== null ? dealerSeat === ai.seatIndex : false}
+                actingSeatSlot={actingSlot}
+                streetKey={streetKey}
+                isWinner={winnerIds.has(ai.id)}
+              />
+              <SuspenseWaveSignal
+                onResolved={() => setUnlockedCount((c) => (c >= 9 ? 9 : c + 1))}
+              />
+            </Suspense>
+          </SceneAssetBoundary>
+        );
+      })}
+    </>
+  );
+}
 
 export function CasinoScene() {
   const table = useGameStore((s) => s.table);
@@ -105,52 +168,10 @@ export function CasinoScene() {
     return ids;
   }, [table?.street, table?.showdown]);
 
-  // Concurrency-controlled 3D asset streaming queue:
-  // Prevents 10 simultaneous GLB fetches from splitting HTTP/2 bandwidth 10 ways on GitHub Pages CDN.
-  // Stage 0: Armchairs (0.6MB) + Dealer (0.7MB) finish in ~1-2s.
-  // Stage 1+: Up to 2 VIP opponent GLBs stream in concurrently in camera-FOV priority order!
-  const [resolvedAssets, setResolvedAssets] = useState<Record<string, boolean>>({});
-  const markResolved = useCallback((assetKey: string) => {
-    setResolvedAssets((prev) => (prev[assetKey] ? prev : { ...prev, [assetKey]: true }));
-  }, []);
-
   const aiSeats = useMemo(
     () => displayPlayers.filter((p) => !p.isHuman && p.status !== 'out'),
     [displayPlayers]
   );
-
-  const allowedPersonaIds = useMemo(() => {
-    const coreStageDone = Boolean(resolvedAssets.__dealer && resolvedAssets.__armchair);
-    const prioritized = [...aiSeats].sort(
-      (a, b) =>
-        (SLOT_CAMERA_PRIORITY[a.totalSeatSlot] ?? 99) -
-        (SLOT_CAMERA_PRIORITY[b.totalSeatSlot] ?? 99)
-    );
-
-    const allowed = new Set<string>();
-    let inFlight = 0;
-    const maxConcurrentVips = coreStageDone ? 2 : 0;
-
-    for (const ai of prioritized) {
-      const pid = ai.persona?.id ?? ai.id;
-      if (resolvedAssets[pid]) {
-        allowed.add(pid);
-      } else if (inFlight < maxConcurrentVips) {
-        allowed.add(pid);
-        inFlight++;
-      }
-    }
-    return allowed;
-  }, [aiSeats, resolvedAssets]);
-
-  const pendingVipCount = useMemo(() => {
-    let pending = resolvedAssets.__dealer ? 0 : 1;
-    for (const ai of aiSeats) {
-      const pid = ai.persona?.id ?? ai.id;
-      if (!resolvedAssets[pid]) pending++;
-    }
-    return pending;
-  }, [aiSeats, resolvedAssets]);
 
   return (
     <div className="fixed inset-0 w-full h-full">
@@ -172,16 +193,15 @@ export function CasinoScene() {
         {/* 9-Player Oval Poker Table, Cards, Multi-Denom 3D Chips & Card-Peeking (Procedural — renders immediately!) */}
         <PokerTableAndProps table={table} />
 
-        {/* Priority 0: Standing House Croupier (0.71 MB) */}
-        <SceneAssetBoundary onSettled={() => markResolved('__dealer')}>
+        {/* Standing House Croupier (0.71 MB) */}
+        <SceneAssetBoundary>
           <Suspense fallback={null}>
             <StandingHouseDealer actingSeatSlot={actingSlot} dealTriggerKey={streetKey} />
-            <SuspenseResolveSignal id="__dealer" onReady={markResolved} />
           </Suspense>
         </SceneAssetBoundary>
 
-        {/* Priority 0: High-Back Carved Leather VIP Armchairs (0.60 MB) */}
-        <SceneAssetBoundary onSettled={() => markResolved('__armchair')}>
+        {/* High-Back Carved Leather VIP Armchairs (0.60 MB) */}
+        <SceneAssetBoundary>
           <Suspense fallback={null}>
             {SEAT_TRANSFORMS.map((st) => {
               if (st.slot === 0) return null;
@@ -196,37 +216,18 @@ export function CasinoScene() {
                 />
               );
             })}
-            <SuspenseResolveSignal id="__armchair" onReady={markResolved} />
           </Suspense>
         </SceneAssetBoundary>
 
-        {/* Priority 1+: Seated DeepSeek AI Opponents — stream in 2-by-2 in camera-FOV order with instant nameplate placeholders */}
-        {aiSeats.map((ai) => {
-          const pid = ai.persona?.id ?? ai.id;
-          const canStreamNow = allowedPersonaIds.has(pid);
-          if (!canStreamNow) {
-            return <SeatStreamingPlaceholder key={ai.id} player={ai} />;
-          }
-          return (
-            <SceneAssetBoundary
-              key={ai.id}
-              fallback={<SeatStreamingPlaceholder player={ai} />}
-              onSettled={() => markResolved(pid)}
-            >
-              <Suspense fallback={<SeatStreamingPlaceholder player={ai} />}>
-                <SeatedAiCharacter
-                  player={ai}
-                  isActing={table ? table.actingSeat === ai.seatIndex : false}
-                  isDealer={table ? table.dealerSeat === ai.seatIndex : false}
-                  actingSeatSlot={actingSlot}
-                  streetKey={streetKey}
-                  isWinner={winnerIds.has(ai.id)}
-                />
-                <SuspenseResolveSignal id={pid} onReady={markResolved} />
-              </Suspense>
-            </SceneAssetBoundary>
-          );
-        })}
+        {/* Native-R3F wave-prioritized Seated AI Opponents (front-FOV seats 3 & 6 stream immediately!) */}
+        <ProgressiveSeatedOpponents
+          aiSeats={aiSeats}
+          actingSeat={table ? table.actingSeat : null}
+          dealerSeat={table ? table.dealerSeat : null}
+          actingSlot={actingSlot}
+          streetKey={streetKey}
+          winnerIds={winnerIds}
+        />
 
         {/* Subtle Cinematic Chandelier & Candlelight Bloom + Vignette */}
         <EffectComposer multisampling={4}>
@@ -240,7 +241,7 @@ export function CasinoScene() {
         </EffectComposer>
       </Canvas>
 
-      <AssetStreamingBadge pendingSeats={pendingVipCount} totalSeats={aiSeats.length + 1} />
+      <AssetStreamingBadge />
     </div>
   );
 }

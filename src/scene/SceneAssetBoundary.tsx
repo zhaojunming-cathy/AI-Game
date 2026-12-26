@@ -4,7 +4,6 @@ import { Component, ReactNode } from 'react';
 interface BoundaryProps {
   children: ReactNode;
   fallback?: ReactNode;
-  onSettled?: () => void;
 }
 
 interface BoundaryState {
@@ -35,8 +34,6 @@ export class SceneAssetBoundary extends Component<BoundaryProps, BoundaryState> 
       this.retryTimer = window.setTimeout(() => {
         this.setState((s) => ({ hasError: false, retryCount: s.retryCount + 1 }));
       }, 1500);
-    } else {
-      this.props.onSettled?.();
     }
   }
 
@@ -57,21 +54,11 @@ export class SceneAssetBoundary extends Component<BoundaryProps, BoundaryState> 
 /**
  * Non-blocking luxury black-gold streaming indicator shown while 3D VIP characters stream into the already-lit hall.
  */
-export function AssetStreamingBadge({
-  pendingSeats = 0,
-  totalSeats = 0,
-}: {
-  pendingSeats?: number;
-  totalSeats?: number;
-}) {
-  const { active, progress } = useProgress();
-  if (!active && pendingSeats <= 0) return null;
+export function AssetStreamingBadge() {
+  const { active, progress, loaded, total } = useProgress();
+  if (!active && (total === 0 || loaded >= total)) return null;
 
-  const seatPct =
-    totalSeats > 0
-      ? Math.round(((totalSeats - pendingSeats) / totalSeats) * 85 + (active ? progress * 0.15 : 15))
-      : Math.round(progress);
-  const pct = Math.min(99, Math.max(8, seatPct));
+  const pct = Math.min(99, Math.max(8, Math.round(progress)));
 
   return (
     <div className="fixed top-16 right-4 z-[45] pointer-events-none flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-black/80 backdrop-blur-md border border-gold-400/40 shadow-lg text-xs text-gold-200">
