@@ -16,20 +16,20 @@ export type CharacterModelKey =
   | 'sophia';
 
 const MODEL_SPECS: Record<CharacterModelKey, { fileBase: string; chunks: number }> = {
-  armchair: { fileBase: 'vip_armchair', chunks: 3 },
-  dealer: { fileBase: 'dealer', chunks: 4 },
-  viktor: { fileBase: 'vip_viktor', chunks: 9 },
-  lorenzo: { fileBase: 'vip_lorenzo', chunks: 10 },
-  arthur: { fileBase: 'vip_arthur', chunks: 12 },
-  celeste: { fileBase: 'vip_celeste', chunks: 12 },
-  chen: { fileBase: 'vip_chen', chunks: 10 },
-  elena: { fileBase: 'vip_elena', chunks: 13 },
-  marcus: { fileBase: 'vip_marcus', chunks: 10 },
-  sophia: { fileBase: 'vip_sophia', chunks: 14 },
+  armchair: { fileBase: 'vip_armchair', chunks: 2 },
+  dealer: { fileBase: 'dealer', chunks: 3 },
+  viktor: { fileBase: 'vip_viktor', chunks: 7 },
+  lorenzo: { fileBase: 'vip_lorenzo', chunks: 8 },
+  arthur: { fileBase: 'vip_arthur', chunks: 9 },
+  celeste: { fileBase: 'vip_celeste', chunks: 10 },
+  chen: { fileBase: 'vip_chen', chunks: 8 },
+  elena: { fileBase: 'vip_elena', chunks: 10 },
+  marcus: { fileBase: 'vip_marcus', chunks: 8 },
+  sophia: { fileBase: 'vip_sophia', chunks: 11 },
 };
 
-const CHUNK_VERSION = '24';
-const MAX_CONCURRENT_CHUNKS = 4;
+const CHUNK_VERSION = '25';
+const MAX_CONCURRENT_CHUNKS = 5;
 
 interface ChunkTask {
   priority: number;
@@ -41,7 +41,10 @@ let taskSeq = 0;
 let activeWorkers = 0;
 const taskQueue: ChunkTask[] = [];
 
-// Live chunk-level streaming progress store for HUD badge
+// Permanent per-chunk RAM memoization: once chunk (e.g. `vip_arthur.4`) downloads, it is NEVER re-downloaded!
+const completedChunkCache = new Map<string, ArrayBuffer>();
+const queuedModelKeys = new Set<CharacterModelKey>();
+
 let totalChunksQueued = 0;
 let totalChunksDone = 0;
 const progressListeners = new Set<() => void>();
@@ -104,7 +107,18 @@ function scheduleChunk<T>(priority: number, fn: () => Promise<T>): Promise<T> {
   });
 }
 
-async function fetchSingleAttemptWithHardTimeout(
+function decodeBase64JsPayload(text: string): ArrayBuffer {
+  const clean = text.startsWith('/*g*/') ? text.slice(5).trim() : text.trim();
+  const binStr = atob(clean);
+  const len = binStr.length;
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = binStr.charCodeAt(i);
+  }
+  return out.buffer;
+}
+
+async function fetchJsChunkSingleAttempt(
   url: string,
   cacheMode: RequestCache,
   timeoutMs: number
@@ -128,8 +142,8 @@ async function fetchSingleAttemptWithHardTimeout(
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} for ${url}`);
     }
-    // Keep timeout active across ENTIRE body stream download (`res.arrayBuffer()`), not just headers!
-    return await res.arrayBuffer();
+    const text = await res.text();
+    return decodeBase64JsPayload(text);
   })();
 
   try {
@@ -141,8 +155,8 @@ async function fetchSingleAttemptWithHardTimeout(
   }
 }
 
-async function fetchBinaryWithRetry(baseUrl: string, maxAttempts = 6): Promise<ArrayBuffer> {
-  let lastErr: unknown = new Error('Unknown fetch error');
+async function fetchJsChunkWithRetry(baseUrl: string, maxAttempts = 10): Promise<ArrayBuffer> {
+  let lastErr: unknown = new Error('Unknown chunk fetch error');
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const sep = baseUrl.includes('?') ? '&' : '?';
@@ -150,16 +164,15 @@ async function fetchBinaryWithRetry(baseUrl: string, maxAttempts = 6): Promise<A
         attempt === 1
           ? `${baseUrl}${sep}v=${CHUNK_VERSION}`
           : `${baseUrl}${sep}v=${CHUNK_VERSION}&retry=${attempt}_${Date.now() % 100000}`;
-      // 9s hard deadline for a 128KB chunk (~14 KB/s minimum floor); retries immediately on stalled H2 streams!
-      return await fetchSingleAttemptWithHardTimeout(
+      return await fetchJsChunkSingleAttempt(
         url,
         attempt === 1 ? 'default' : 'reload',
-        9000 + attempt * 1500
+        10000 + attempt * 1500
       );
     } catch (err) {
       lastErr = err;
       if (attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 300 * attempt));
+        await new Promise((r) => setTimeout(r, 250 * attempt));
       }
     }
   }
@@ -167,13 +180,10 @@ async function fetchBinaryWithRetry(baseUrl: string, maxAttempts = 6): Promise<A
 }
 
 async function decompressGzipChunks(chunks: ArrayBuffer[]): Promise<ArrayBuffer> {
-  if (typeof DecompressionStream !== 'undefined') {
-    const blob = new Blob(chunks, { type: 'application/gzip' });
-    const ds = new DecompressionStream('gzip');
-    const decompressedStream = blob.stream().pipeThrough(ds);
-    return await new Response(decompressedStream).arrayBuffer();
-  }
-  throw new Error('DecompressionStream unavailable');
+  const blob = new Blob(chunks, { type: 'application/gzip' });
+  const ds = new DecompressionStream('gzip');
+  const decompressedStream = blob.stream().pipeThrough(ds);
+  return await new Response(decompressedStream).arrayBuffer();
 }
 
 function parseGlbBuffer(buffer: ArrayBuffer, resourcePath: string): Promise<GLTF> {
@@ -196,45 +206,38 @@ const pendingCache = new Map<
 
 async function loadCharacterModel(key: CharacterModelKey, priority: number): Promise<GLTF> {
   const spec = MODEL_SPECS[key];
-  totalChunksQueued += spec.chunks;
-  emitProgress();
+  if (!queuedModelKeys.has(key)) {
+    queuedModelKeys.add(key);
+    totalChunksQueued += spec.chunks;
+    emitProgress();
+  }
 
-  let accountedChunks = 0;
   try {
-    let rawArrayBuffer: ArrayBuffer;
-    if (typeof DecompressionStream !== 'undefined') {
-      const chunkPromises = Array.from({ length: spec.chunks }, (_, idx) =>
-        scheduleChunk(priority, async () => {
-          const url = assetUrl(`/models/chunks/${spec.fileBase}.${idx}.bin`);
-          const ab = await fetchBinaryWithRetry(url, 6);
-          accountedChunks++;
-          totalChunksDone++;
-          emitProgress();
-          return ab;
-        })
-      );
-      const gzParts = await Promise.all(chunkPromises);
-      rawArrayBuffer = await decompressGzipChunks(gzParts);
-    } else {
-      const ab = await scheduleChunk(priority, () =>
-        fetchBinaryWithRetry(assetUrl(`/models/${spec.fileBase}.glb`), 5)
-      );
-      accountedChunks = spec.chunks;
-      totalChunksDone += spec.chunks;
-      emitProgress();
-      rawArrayBuffer = ab;
-    }
+    const chunkPromises = Array.from({ length: spec.chunks }, (_, idx) => {
+      const cacheKey = `${spec.fileBase}.${idx}`;
+      const cached = completedChunkCache.get(cacheKey);
+      if (cached) {
+        return Promise.resolve(cached);
+      }
+      return scheduleChunk(priority, async () => {
+        const hit = completedChunkCache.get(cacheKey);
+        if (hit) return hit;
+        const url = assetUrl(`/models/chunks/${cacheKey}.js`);
+        const ab = await fetchJsChunkWithRetry(url, 10);
+        completedChunkCache.set(cacheKey, ab);
+        totalChunksDone++;
+        emitProgress();
+        return ab;
+      });
+    });
 
+    const gzParts = await Promise.all(chunkPromises);
+    const rawArrayBuffer = await decompressGzipChunks(gzParts);
     const gltf = await parseGlbBuffer(rawArrayBuffer, assetUrl('/models/'));
     resolvedCache.set(key, gltf);
     pendingCache.delete(key);
     return gltf;
   } catch (err) {
-    const remaining = spec.chunks - accountedChunks;
-    if (remaining > 0) {
-      totalChunksDone += remaining;
-      emitProgress();
-    }
     pendingCache.delete(key);
     throw err;
   }
