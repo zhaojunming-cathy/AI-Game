@@ -16,20 +16,20 @@ export type CharacterModelKey =
   | 'sophia';
 
 const MODEL_SPECS: Record<CharacterModelKey, { fileBase: string; chunks: number }> = {
-  armchair: { fileBase: 'vip_armchair', chunks: 2 },
-  dealer: { fileBase: 'dealer', chunks: 2 },
-  viktor: { fileBase: 'vip_viktor', chunks: 5 },
-  lorenzo: { fileBase: 'vip_lorenzo', chunks: 5 },
-  arthur: { fileBase: 'vip_arthur', chunks: 6 },
-  celeste: { fileBase: 'vip_celeste', chunks: 6 },
-  chen: { fileBase: 'vip_chen', chunks: 5 },
-  elena: { fileBase: 'vip_elena', chunks: 7 },
-  marcus: { fileBase: 'vip_marcus', chunks: 5 },
-  sophia: { fileBase: 'vip_sophia', chunks: 7 },
+  armchair: { fileBase: 'vip_armchair', chunks: 3 },
+  dealer: { fileBase: 'dealer', chunks: 4 },
+  viktor: { fileBase: 'vip_viktor', chunks: 9 },
+  lorenzo: { fileBase: 'vip_lorenzo', chunks: 10 },
+  arthur: { fileBase: 'vip_arthur', chunks: 12 },
+  celeste: { fileBase: 'vip_celeste', chunks: 12 },
+  chen: { fileBase: 'vip_chen', chunks: 10 },
+  elena: { fileBase: 'vip_elena', chunks: 13 },
+  marcus: { fileBase: 'vip_marcus', chunks: 10 },
+  sophia: { fileBase: 'vip_sophia', chunks: 14 },
 };
 
-const CHUNK_VERSION = '23';
-const MAX_CONCURRENT_CHUNKS = 2;
+const CHUNK_VERSION = '24';
+const MAX_CONCURRENT_CHUNKS = 4;
 
 interface ChunkTask {
   priority: number;
@@ -104,31 +104,62 @@ function scheduleChunk<T>(priority: number, fn: () => Promise<T>): Promise<T> {
   });
 }
 
+async function fetchSingleAttemptWithHardTimeout(
+  url: string,
+  cacheMode: RequestCache,
+  timeoutMs: number
+): Promise<ArrayBuffer> {
+  const ctrl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      try {
+        ctrl.abort();
+      } catch {
+        // Ignore abort errors
+      }
+      reject(new Error(`Chunk timeout after ${timeoutMs}ms: ${url}`));
+    }, timeoutMs);
+  });
+
+  const transferPromise = (async () => {
+    const res = await fetch(url, { signal: ctrl.signal, cache: cacheMode });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} for ${url}`);
+    }
+    // Keep timeout active across ENTIRE body stream download (`res.arrayBuffer()`), not just headers!
+    return await res.arrayBuffer();
+  })();
+
+  try {
+    return await Promise.race([transferPromise, timeoutPromise]);
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 async function fetchBinaryWithRetry(baseUrl: string, maxAttempts = 6): Promise<ArrayBuffer> {
   let lastErr: unknown = new Error('Unknown fetch error');
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 14000);
     try {
       const sep = baseUrl.includes('?') ? '&' : '?';
       const url =
         attempt === 1
           ? `${baseUrl}${sep}v=${CHUNK_VERSION}`
-          : `${baseUrl}${sep}v=${CHUNK_VERSION}&retry=${attempt}_${Date.now() % 10000}`;
-      const res = await fetch(url, {
-        signal: ctrl.signal,
-        cache: attempt === 1 ? 'default' : 'reload',
-      });
-      clearTimeout(timer);
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} for ${baseUrl}`);
-      }
-      return await res.arrayBuffer();
+          : `${baseUrl}${sep}v=${CHUNK_VERSION}&retry=${attempt}_${Date.now() % 100000}`;
+      // 9s hard deadline for a 128KB chunk (~14 KB/s minimum floor); retries immediately on stalled H2 streams!
+      return await fetchSingleAttemptWithHardTimeout(
+        url,
+        attempt === 1 ? 'default' : 'reload',
+        9000 + attempt * 1500
+      );
     } catch (err) {
-      clearTimeout(timer);
       lastErr = err;
       if (attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 350 * attempt));
+        await new Promise((r) => setTimeout(r, 300 * attempt));
       }
     }
   }
@@ -175,11 +206,11 @@ async function loadCharacterModel(key: CharacterModelKey, priority: number): Pro
       const chunkPromises = Array.from({ length: spec.chunks }, (_, idx) =>
         scheduleChunk(priority, async () => {
           const url = assetUrl(`/models/chunks/${spec.fileBase}.${idx}.bin`);
-          const bytes = await fetchBinaryWithRetry(url, 6);
+          const ab = await fetchBinaryWithRetry(url, 6);
           accountedChunks++;
           totalChunksDone++;
           emitProgress();
-          return bytes;
+          return ab;
         })
       );
       const gzParts = await Promise.all(chunkPromises);
@@ -199,7 +230,6 @@ async function loadCharacterModel(key: CharacterModelKey, priority: number): Pro
     pendingCache.delete(key);
     return gltf;
   } catch (err) {
-    // Reconcile progress counter & evict failed entry so retry re-fetches cleanly (zero cache poisoning!)
     const remaining = spec.chunks - accountedChunks;
     if (remaining > 0) {
       totalChunksDone += remaining;
@@ -210,12 +240,6 @@ async function loadCharacterModel(key: CharacterModelKey, priority: number): Pro
   }
 }
 
-/**
- * Suspense-compatible, chunk-resumable, zero-WASM glTF 2.0 loader:
- * - Splits every `.glb` into `<= 256 KB` gzip chunks with 6x automatic retry per chunk,
- *   completely eliminating `net::ERR_HTTP2_PING_FAILED` drops on cross-border GitHub Pages connections.
- * - Never permanently caches rejected Promises (`suspend-react` poison bug), so ErrorBoundary retries always succeed.
- */
 export function useResilientGLTF(
   key: CharacterModelKey,
   priority = 5
