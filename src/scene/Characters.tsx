@@ -10,16 +10,16 @@ import { PlayerActionType, PlayerState } from '../poker/types';
 import { SEAT_TRANSFORMS, TABLE_HEIGHT } from './tableLayout';
 
 const MODEL_PATHS: Record<string, string> = {
-  armchair: assetUrl('/models/vip_armchair.glb?v=18'),
-  dealer: assetUrl('/models/dealer.glb?v=18'),
-  viktor: assetUrl('/models/vip_viktor.glb?v=18'),
-  lorenzo: assetUrl('/models/vip_lorenzo.glb?v=18'),
-  arthur: assetUrl('/models/vip_arthur.glb?v=18'),
-  celeste: assetUrl('/models/vip_celeste.glb?v=18'),
-  chen: assetUrl('/models/vip_chen.glb?v=18'),
-  elena: assetUrl('/models/vip_elena.glb?v=18'),
-  marcus: assetUrl('/models/vip_marcus.glb?v=18'),
-  sophia: assetUrl('/models/vip_sophia.glb?v=18'),
+  armchair: assetUrl('/models/vip_armchair.glb?v=21'),
+  dealer: assetUrl('/models/dealer.glb?v=21'),
+  viktor: assetUrl('/models/vip_viktor.glb?v=21'),
+  lorenzo: assetUrl('/models/vip_lorenzo.glb?v=21'),
+  arthur: assetUrl('/models/vip_arthur.glb?v=21'),
+  celeste: assetUrl('/models/vip_celeste.glb?v=21'),
+  chen: assetUrl('/models/vip_chen.glb?v=21'),
+  elena: assetUrl('/models/vip_elena.glb?v=21'),
+  marcus: assetUrl('/models/vip_marcus.glb?v=21'),
+  sophia: assetUrl('/models/vip_sophia.glb?v=21'),
 };
 
 interface MorphMeshBinding {
@@ -466,7 +466,7 @@ export function LuxuryArmchair({
   rotationY: number;
   occupied?: boolean;
 }) {
-  const { scene } = useGLTF(MODEL_PATHS.armchair);
+  const { scene } = useGLTF(MODEL_PATHS.armchair, false, false);
   const cloned = useMemo(() => {
     const c = scene.clone(true);
     c.traverse((o) => {
@@ -514,7 +514,7 @@ export function SeatedAiCharacter({
   const modelUrl = MODEL_PATHS[personaId] ?? MODEL_PATHS.viktor;
   const hasGlasses = personaId === 'viktor' || personaId === 'chen';
 
-  const { scene, animations } = useGLTF(modelUrl);
+  const { scene, animations } = useGLTF(modelUrl, false, false);
   const rig = useMemo(() => cloneV11Rig(scene), [scene]);
 
   // Setup THREE.AnimationMixer & bind all baked optical mocap clips
@@ -1093,7 +1093,7 @@ export function StandingHouseDealer({
   actingSeatSlot: number | null;
   dealTriggerKey: string;
 }) {
-  const { scene, animations } = useGLTF(MODEL_PATHS.dealer);
+  const { scene, animations } = useGLTF(MODEL_PATHS.dealer, false, false);
   const rig = useMemo(() => cloneV11Rig(scene), [scene]);
 
   const mixerData = useMemo(() => {

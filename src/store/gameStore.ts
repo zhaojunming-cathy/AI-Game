@@ -346,6 +346,16 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
     verifyApi: async () => {
       const { apiBaseUrl, apiKey, model } = get().config;
+      if (!apiKey || apiKey.trim().length === 0) {
+        set({
+          apiStatus: {
+            checking: false,
+            ok: null,
+            message: '未填写 API Key（可直接落座体验内置高智商角色策略，或填入 DeepSeek Key 开启大模型实时博弈）',
+          },
+        });
+        return;
+      }
       set({
         apiStatus: {
           checking: true,

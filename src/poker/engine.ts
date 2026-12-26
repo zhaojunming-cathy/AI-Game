@@ -47,14 +47,16 @@ export interface TableEngineState {
  * Balanced clockwise physical slot mapping (0 is always South/Human FPV; 1..8 wrap clockwise around oval table).
  */
 export function getBalancedTableSlots(aiCount: number): number[] {
+  // Prioritizes front-facing Northern/Upper arc (Slots 3, 4, 5, 6) so seated AI opponents are
+  // directly visible across the table in the player's default FPV camera view (including 6-Max)!
   const presets: Record<number, number[]> = {
     1: [0, 4],
-    2: [0, 3, 6],
-    3: [0, 2, 4, 7],
-    4: [0, 2, 4, 5, 7],
-    5: [0, 1, 3, 4, 6, 8],
-    6: [0, 1, 2, 4, 5, 7, 8],
-    7: [0, 1, 2, 3, 4, 6, 7, 8],
+    2: [0, 4, 5],
+    3: [0, 3, 4, 5],
+    4: [0, 3, 4, 5, 6],
+    5: [0, 3, 4, 5, 6, 7],
+    6: [0, 2, 3, 4, 5, 6, 7],
+    7: [0, 1, 2, 3, 4, 5, 6, 7],
     8: [0, 1, 2, 3, 4, 5, 6, 7, 8],
   };
   return presets[Math.max(1, Math.min(8, aiCount))] ?? presets[5];

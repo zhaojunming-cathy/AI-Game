@@ -1,4 +1,3 @@
-import { Html } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import { Suspense, useEffect, useMemo, useState } from 'react';
@@ -6,6 +5,11 @@ import * as THREE from 'three';
 import { createInitialPlayers, getBalancedTableSlots } from '../poker/engine';
 import { PlayerState } from '../poker/types';
 import { useGameStore } from '../store/gameStore';
+import {
+  FallbackArmchair,
+  FallbackSeatedVip,
+  FallbackStandingDealer,
+} from './CharacterFallbacks';
 import { LuxuryArmchair, SeatedAiCharacter, StandingHouseDealer } from './Characters';
 import { FpvCameraRig } from './FpvCameraRig';
 import { GrandCasinoHall } from './GrandCasinoHall';
@@ -13,51 +17,12 @@ import { PokerTableAndProps } from './PokerTableAndProps';
 import { AssetStreamingBadge, SceneAssetBoundary } from './SceneAssetBoundary';
 import { SEAT_TRANSFORMS } from './tableLayout';
 
-/**
- * Lightweight luxury seat nameplate shown above an armchair during the 1-3s while that seat's 3D GLB streams in.
- */
-function SeatStreamingPlaceholder({ player }: { player: PlayerState }) {
-  const seat = SEAT_TRANSFORMS[player.totalSeatSlot];
-  if (!seat) return null;
-  return (
-    <group position={seat.characterPos} rotation={[0, seat.facingYaw, 0]}>
-      <Html
-        position={[0, player.totalSeatSlot % 2 === 0 ? 1.62 : 1.54, 0.04]}
-        center
-        distanceFactor={2.15}
-        zIndexRange={[18, 0]}
-        style={{ pointerEvents: 'none' }}
-      >
-        <div
-          style={{ background: 'rgba(10, 12, 17, 0.92)' }}
-          className="px-2.5 py-1 rounded-xl border border-gold-500/40 shadow-lg select-none whitespace-nowrap"
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-gold-100 tracking-wide">
-              {player.name}
-            </span>
-            <span className="text-[9px] px-1.5 py-0.2 rounded bg-gold-500/20 text-gold-300 border border-gold-500/30">
-              {player.persona?.tag ?? 'VIP'}
-            </span>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between gap-2.5 text-[10px]">
-            <span className="font-mono font-semibold text-gold-300">
-              ${player.chips.toLocaleString()}
-            </span>
-            <span className="text-gold-400/80 animate-pulse">入座中...</span>
-          </div>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-// Camera-FOV priority order: front-center seats directly in default camera view (3, 6, 4, 5) load first!
+// Camera-FOV priority order: front-center seats directly in default camera view (4, 5, 3, 6) upgrade to HD GLB first!
 const SLOT_CAMERA_PRIORITY: Record<number, number> = {
-  3: 1,
-  6: 2,
-  4: 3,
-  5: 4,
+  4: 1,
+  5: 2,
+  3: 3,
+  6: 4,
   2: 5,
   7: 6,
   1: 7,
@@ -72,9 +37,8 @@ function SuspenseWaveSignal({ onResolved }: { onResolved: () => void }) {
 }
 
 /**
- * Lives natively INSIDE the R3F `<Canvas>` reconciler so state updates never cross reconciler roots,
- * AND includes a deterministic wave timer so front-view characters start streaming within 350ms
- * and remaining seats unlock every 1.4s (or faster as seats finish), guaranteeing zero stall!
+ * Renders 100% visible 3D sculpted VIP opponents on Frame 1 (`FallbackSeatedVip`), while progressively
+ * streaming and upgrading each seat in camera-FOV priority order to its 54-bone photogrammetry `.glb` model!
  */
 function ProgressiveSeatedOpponents({
   aiSeats,
@@ -97,7 +61,7 @@ function ProgressiveSeatedOpponents({
     if (unlockedCount >= 9) return;
     const timer = window.setInterval(() => {
       setUnlockedCount((c) => (c >= 9 ? 9 : c + 2));
-    }, 1500);
+    }, 1200);
     return () => window.clearInterval(timer);
   }, [unlockedCount]);
 
@@ -113,16 +77,22 @@ function ProgressiveSeatedOpponents({
   return (
     <>
       {aiSeats.map((ai) => {
+        const isActing = actingSeat !== null ? actingSeat === ai.seatIndex : false;
+        const isDealer = dealerSeat !== null ? dealerSeat === ai.seatIndex : false;
+        const fallbackNode = (
+          <FallbackSeatedVip player={ai} isActing={isActing} isDealer={isDealer} />
+        );
+
         if (!prioritizedIds.has(ai.id)) {
-          return <SeatStreamingPlaceholder key={ai.id} player={ai} />;
+          return <group key={ai.id}>{fallbackNode}</group>;
         }
         return (
-          <SceneAssetBoundary key={ai.id} fallback={<SeatStreamingPlaceholder player={ai} />}>
-            <Suspense fallback={<SeatStreamingPlaceholder player={ai} />}>
+          <SceneAssetBoundary key={ai.id} fallback={fallbackNode}>
+            <Suspense fallback={fallbackNode}>
               <SeatedAiCharacter
                 player={ai}
-                isActing={actingSeat !== null ? actingSeat === ai.seatIndex : false}
-                isDealer={dealerSeat !== null ? dealerSeat === ai.seatIndex : false}
+                isActing={isActing}
+                isDealer={isDealer}
                 actingSeatSlot={actingSlot}
                 streetKey={streetKey}
                 isWinner={winnerIds.has(ai.id)}
@@ -173,6 +143,21 @@ export function CasinoScene() {
     [displayPlayers]
   );
 
+  const fallbackChairs = (
+    <>
+      {SEAT_TRANSFORMS.map((st) => {
+        if (st.slot === 0 || !activeSlots.includes(st.slot)) return null;
+        return (
+          <FallbackArmchair
+            key={`fchair_${st.slot}`}
+            position={st.chairPos}
+            rotationY={st.facingYaw}
+          />
+        );
+      })}
+    </>
+  );
+
   return (
     <div className="fixed inset-0 w-full h-full">
       <Canvas
@@ -187,26 +172,24 @@ export function CasinoScene() {
       >
         <FpvCameraRig />
 
-        {/* 36m × 46m × 16.8m Monte Carlo Royal VIP Casino Hall (Procedural — renders immediately on Frame 1!) */}
+        {/* 36m × 46m × 16.8m Monte Carlo Royal VIP Casino Hall (Renders immediately on Frame 1!) */}
         <GrandCasinoHall />
 
-        {/* 9-Player Oval Poker Table, Cards, Multi-Denom 3D Chips & Card-Peeking (Procedural — renders immediately!) */}
+        {/* 9-Player Oval Poker Table, Cards, Multi-Denom 3D Chips & Card-Peeking (Renders immediately!) */}
         <PokerTableAndProps table={table} />
 
-        {/* Standing House Croupier (0.71 MB) */}
-        <SceneAssetBoundary>
-          <Suspense fallback={null}>
+        {/* Standing House Croupier (Instant 3D figure on Frame 1 -> upgrades seamlessly to HD `dealer.glb`) */}
+        <SceneAssetBoundary fallback={<FallbackStandingDealer />}>
+          <Suspense fallback={<FallbackStandingDealer />}>
             <StandingHouseDealer actingSeatSlot={actingSlot} dealTriggerKey={streetKey} />
           </Suspense>
         </SceneAssetBoundary>
 
-        {/* High-Back Carved Leather VIP Armchairs (0.60 MB) */}
-        <SceneAssetBoundary>
-          <Suspense fallback={null}>
+        {/* High-Back Carved Leather VIP Armchairs (Instant 3D armchairs on Frame 1 -> upgrades to HD `vip_armchair.glb`) */}
+        <SceneAssetBoundary fallback={fallbackChairs}>
+          <Suspense fallback={fallbackChairs}>
             {SEAT_TRANSFORMS.map((st) => {
-              if (st.slot === 0) return null;
-              const isSeatActive = activeSlots.includes(st.slot);
-              if (!isSeatActive) return null;
+              if (st.slot === 0 || !activeSlots.includes(st.slot)) return null;
               return (
                 <LuxuryArmchair
                   key={`chair_${st.slot}`}
@@ -219,7 +202,7 @@ export function CasinoScene() {
           </Suspense>
         </SceneAssetBoundary>
 
-        {/* Native-R3F wave-prioritized Seated AI Opponents (front-FOV seats 3 & 6 stream immediately!) */}
+        {/* Seated DeepSeek AI Opponents (Instant 3D persona figures on Frame 1 -> upgrades wave-by-wave to 54-bone HD `.glb`s) */}
         <ProgressiveSeatedOpponents
           aiSeats={aiSeats}
           actingSeat={table ? table.actingSeat : null}

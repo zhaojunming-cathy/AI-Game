@@ -36,12 +36,12 @@ export function SetupModal() {
 
   const [showApiKey, setShowApiKey] = useState(false);
 
-  // Auto-verify DeepSeek API once when opening Setup Modal
+  // Auto-verify DeepSeek API once when opening Setup Modal ONLY if an API key is actually configured
   useEffect(() => {
-    if (isOpen && apiStatus.ok === null && !apiStatus.checking) {
+    if (isOpen && apiStatus.ok === null && !apiStatus.checking && config.apiKey.trim().length > 0) {
       verifyApi();
     }
-  }, [isOpen, apiStatus.ok, apiStatus.checking, verifyApi]);
+  }, [isOpen, apiStatus.ok, apiStatus.checking, config.apiKey, verifyApi]);
 
   if (!isOpen) return null;
 
@@ -71,11 +71,11 @@ export function SetupModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/65 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/30 backdrop-blur-[2px]">
       <div
         style={{
           background:
-            'linear-gradient(180deg, rgba(16, 18, 26, 0.96) 0%, rgba(10, 12, 17, 0.98) 100%)',
+            'linear-gradient(180deg, rgba(16, 18, 26, 0.88) 0%, rgba(10, 12, 17, 0.92) 100%)',
         }}
         className="relative w-full max-w-4xl max-h-[95vh] rounded-2xl border border-gold-400/50 shadow-gold-strong text-gold-100 overflow-hidden flex flex-col"
       >

@@ -10,7 +10,7 @@ import { CameraFocusPreset, useGameStore } from '../store/gameStore';
  * - Smooth free head-turn via mouse drag, subtle cursor parallax, WASD/Arrow keys, and exact architectural gaze presets.
  */
 export function FpvCameraRig() {
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
 
   const cameraPreset = useGameStore((s) => s.cameraPreset);
   const setCameraPreset = useGameStore((s) => s.setCameraPreset);
@@ -185,11 +185,17 @@ export function FpvCameraRig() {
     const breathY = Math.sin(t * 1.45) * 0.0025;
     const breathPitch = Math.sin(t * 1.45) * 0.0014;
 
+    // Aspect-adaptive framing: on narrow split-pane / portrait viewports (aspect < 1.45),
+    // gently step back slightly and widen vertical FOV so the Dealer + front-row AI opponents stay inside frame!
+    const aspect = size.height > 0 ? size.width / size.height : 1.6;
+    const narrowFactor = THREE.MathUtils.clamp((1.48 - aspect) / 0.72, 0, 1);
+    const zBackOffset = narrowFactor * 0.28;
+
     const targetEyePos = isSetupModalOpen
-      ? new THREE.Vector3(0, 1.65 + breathY, 2.35)
+      ? new THREE.Vector3(0, 1.68 + breathY, 2.65 + zBackOffset)
       : isFocusedZoom
-        ? new THREE.Vector3(0, 1.26 + breathY, 1.22)
-        : new THREE.Vector3(0, 1.46 + breathY, 1.78);
+        ? new THREE.Vector3(0, 1.26 + breathY, 1.22 + zBackOffset * 0.4)
+        : new THREE.Vector3(0, 1.47 + breathY, 1.82 + zBackOffset);
 
     const smooth = Math.min(1, delta * 7.5);
     currentPos.current.lerp(targetEyePos, smooth);
@@ -207,8 +213,8 @@ export function FpvCameraRig() {
     camera.rotation.z = 0;
 
     if (camera instanceof THREE.PerspectiveCamera) {
-      const baseFov = isFocusedZoom ? 35 : 56;
-      const targetFov = THREE.MathUtils.clamp(baseFov + wheelFovOffset.current, 24, 62);
+      const baseFov = isFocusedZoom ? 35 + narrowFactor * 10 : 58 + narrowFactor * 16;
+      const targetFov = THREE.MathUtils.clamp(baseFov + wheelFovOffset.current, 24, 78);
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, smooth);
         camera.updateProjectionMatrix();
