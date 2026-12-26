@@ -1,9 +1,30 @@
+let cachedBaseUrl: string | null = null;
+
+function getDeploymentRootUrl(): string {
+  if (cachedBaseUrl !== null) return cachedBaseUrl;
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return './';
+  }
+  const modScript = document.querySelector<HTMLScriptElement>(
+    'script[type="module"][src*="assets/"]'
+  );
+  if (modScript && modScript.src) {
+    cachedBaseUrl = modScript.src.replace(/\/assets\/[^/?#]+.*$/, '/');
+    return cachedBaseUrl;
+  }
+  const { origin, pathname } = window.location;
+  const cleanDir = pathname.endsWith('.html')
+    ? pathname.replace(/\/[^/]+\.html$/, '/')
+    : pathname.endsWith('/')
+      ? pathname
+      : `${pathname}/`;
+  cachedBaseUrl = `${origin}${cleanDir}`;
+  return cachedBaseUrl;
+}
+
 /**
- * Bulletproof static asset URL resolver for `public/` files (`/models/...`, `/hdri/...`, `/audio/...`).
- * - In local Vite dev (`import.meta.env.DEV`), returns root-relative `/${clean}`.
- * - In production builds (`dist/assets/index-*.js`), resolves `../${clean}` directly against `import.meta.url`
- *   so assets ALWAYS point to the exact `<deploymentRoot>/<clean>` URL (e.g. `https://zhaojunming-cathy.github.io/AI-Game/models/...`)
- *   even if the user visits `/AI-Game` without a trailing slash or inside an embedded webview!
+ * Resolves a public static asset path (`/models/...`, `/hdri/...`, `/audio/...`)
+ * to an unambiguous full URL across local Vite dev, preview, and GitHub Pages (`/AI-Game/`).
  */
 export function assetUrl(path: string): string {
   if (/^(https?:|data:|blob:)/i.test(path)) return path;
@@ -11,11 +32,5 @@ export function assetUrl(path: string): string {
   if (import.meta.env.DEV) {
     return `/${clean}`;
   }
-  try {
-    return new URL(`../${clean}`, import.meta.url).href;
-  } catch {
-    const base = import.meta.env.BASE_URL || './';
-    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-    return `${normalizedBase}${clean}`;
-  }
+  return `${getDeploymentRootUrl()}${clean}`;
 }
