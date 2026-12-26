@@ -10,16 +10,16 @@ import { PlayerActionType, PlayerState } from '../poker/types';
 import { SEAT_TRANSFORMS, TABLE_HEIGHT } from './tableLayout';
 
 const MODEL_PATHS: Record<string, string> = {
-  armchair: assetUrl('/models/vip_armchair.glb?v=21'),
-  dealer: assetUrl('/models/dealer.glb?v=21'),
-  viktor: assetUrl('/models/vip_viktor.glb?v=21'),
-  lorenzo: assetUrl('/models/vip_lorenzo.glb?v=21'),
-  arthur: assetUrl('/models/vip_arthur.glb?v=21'),
-  celeste: assetUrl('/models/vip_celeste.glb?v=21'),
-  chen: assetUrl('/models/vip_chen.glb?v=21'),
-  elena: assetUrl('/models/vip_elena.glb?v=21'),
-  marcus: assetUrl('/models/vip_marcus.glb?v=21'),
-  sophia: assetUrl('/models/vip_sophia.glb?v=21'),
+  armchair: assetUrl('/models/vip_armchair.glb?v=22'),
+  dealer: assetUrl('/models/dealer.glb?v=22'),
+  viktor: assetUrl('/models/vip_viktor.glb?v=22'),
+  lorenzo: assetUrl('/models/vip_lorenzo.glb?v=22'),
+  arthur: assetUrl('/models/vip_arthur.glb?v=22'),
+  celeste: assetUrl('/models/vip_celeste.glb?v=22'),
+  chen: assetUrl('/models/vip_chen.glb?v=22'),
+  elena: assetUrl('/models/vip_elena.glb?v=22'),
+  marcus: assetUrl('/models/vip_marcus.glb?v=22'),
+  sophia: assetUrl('/models/vip_sophia.glb?v=22'),
 };
 
 interface MorphMeshBinding {
